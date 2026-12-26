@@ -1,0 +1,323 @@
+
+> ########################################################################
+> # BUA Term Paper
+> # Does Competition Lower Cost? The Effect of Number of Offers on
+> # Government Contract Cost Growth
+> #
+> # Data: USAspending.gov, GSA construction contracts (NAICS 23) that
+> #       started FY2018 to FY2020 and are finished. One row per contract.
+> # DV:   cost growth = percent increase from the original award to the
+> #       final obligated value
+> ########################################################################
+> 
+> # 1. import data (run this from the project folder)
+> library(readxl)
+
+> gsaK <- read_excel("data/gsaConstructionContracts.xlsx",
++                    sheet = "contracts")
+
+> if (interactive()) View(gsaK)
+
+> ########################################################################
+> # 2. Prelims
+> gcdf <- gsaK                     # keep a copy
+
+> dim(gcdf)
+[1] 354  11
+
+> names(gcdf)
+ [1] "piid"           "recipient"      "startDate"      "endDate"        "origM"          "finalM"        
+ [7] "offers"         "setAside"       "extentCompeted" "pricing"        "naics"         
+
+> data.class(gcdf)                 # tbl is not good
+[1] "tbl_df"
+
+> gcdf <- as.data.frame(gcdf)
+
+> data.class(gcdf)                 # data.frame is good
+[1] "data.frame"
+
+> # make the variables
+> gcdf$costGrowth   <- (gcdf$finalM / gcdf$origM - 1) * 100     # percent growth
+
+> gcdf$smallBiz     <- ifelse(gcdf$setAside == "NONE", 0, 1)    # 1 = small business set-aside
+
+> gcdf$singleBid    <- ifelse(gcdf$offers == 1, 1, 0)
+
+> gcdf$lengthMonths <- as.numeric(as.Date(gcdf$endDate) - as.Date(gcdf$startDate)) / 30.44
+
+> # drop phased contracts: a few big projects award the design phase first and
+> # add the construction phase later. that is a second award, not a cost overrun.
+> # cut anything over 200% growth. this drops 9 contracts, from 3.3x to 185x the
+> # original award. three of them are near 3.3x and could be real overruns, so
+> # section 4 checks other cutoffs.
+> gcdf[gcdf$costGrowth > 200, c("recipient", "origM", "finalM", "costGrowth")]
+                       recipient  origM  finalM costGrowth
+18        BRASFIELD & GORRIE LLC  0.796 143.482 17925.3769
+23    MASCARO CONSTRUCTION CO LP  0.918 169.880 18405.4466
+25       VOLMAR CONSTRUCTION INC 32.300 158.601   391.0248
+37         AMENTUM SERVICES INC.  1.519  17.119  1026.9914
+56      QUALITY ELEVATOR CO. LLC  4.270  13.911   225.7845
+58         RYAN COMPANIES US INC  0.703 126.838 17942.3898
+256         QUINN FREDERICK CORP  1.937  21.111   989.8813
+263 HOLMES MECHANICAL CONTRACTOR  0.522   1.725   230.4598
+345  DEYA ELEVATOR SERVICES INC.  0.599   1.981   230.7179
+
+> gcdf <- gcdf[gcdf$costGrowth <= 200, ]
+
+> dim(gcdf)
+[1] 345  15
+
+> gcdf$myVar <- gcdf$costGrowth
+
+> varName <- "Cost Growth (%)"
+
+> ########################################################################
+> # 3. Graphical Analysis
+> # histograms of all of the variables
+> par(mfrow = c(2, 3))
+
+> hist(gcdf$myVar,        main = paste("Fig. 1", varName),  xlab = "% growth")
+
+> hist(gcdf$offers,       main = "Fig. 2 Number of Offers", xlab = "offers")
+
+> hist(gcdf$lengthMonths, main = "Fig. 3 Contract Length",  xlab = "months")
+
+> hist(gcdf$origM,        main = "Fig. 4 Original Award",   xlab = "$ millions")
+
+> barplot(table(gcdf$smallBiz),  main = "Fig. 5 Small Business Set-Aside (1 = yes)")
+
+> barplot(table(gcdf$singleBid), main = "Fig. 6 Single Bid (1 = yes)")
+
+> # scatterplots of the DV against each IV, r in the subtitle
+> par(mfrow = c(2, 2))
+
+> plot(gcdf$offers, gcdf$myVar, main = "Fig. 7 Cost Growth v Offers",
++      xlab = "Number of offers", ylab = varName,
++      sub = paste("r =", round(cor(gcdf$offers, gcdf$myVar), 3)))
+
+> abline(lm(myVar ~ offers, data = gcdf), col = "red")   # straight line, most contracts have 1 offer so a smoother breaks
+
+> scatter.smooth(gcdf$lengthMonths, gcdf$myVar, main = "Fig. 8 Cost Growth v Length",
++                xlab = "Contract length (months)", ylab = varName,
++                sub = paste("r =", round(cor(gcdf$lengthMonths, gcdf$myVar), 3)))
+
+> scatter.smooth(gcdf$origM, gcdf$myVar, main = "Fig. 9 Cost Growth v Original Award",
++                xlab = "Original award ($M)", ylab = varName,
++                sub = paste("r =", round(cor(gcdf$origM, gcdf$myVar), 3)))
+
+> boxplot(myVar ~ smallBiz, data = gcdf, main = "Fig. 10 Cost Growth by Set-Aside",
++         names = c("Open", "Set-aside"), ylab = varName,
++         sub = paste("r =", round(cor(gcdf$smallBiz, gcdf$myVar), 3)))
+
+> ########################################################################
+> # Analytical Methods
+> # 1. Descriptive Statistics
+> mean(gcdf$myVar); median(gcdf$myVar)
+[1] 20.59731
+[1] 9.291521
+
+> summary(gcdf[, c("myVar", "offers", "lengthMonths", "origM", "smallBiz")])
+     myVar             offers        lengthMonths        origM            smallBiz     
+ Min.   : -7.307   Min.   : 1.000   Min.   : 3.417   Min.   :  0.547   Min.   :0.0000  
+ 1st Qu.:  2.895   1st Qu.: 1.000   1st Qu.:12.976   1st Qu.:  1.129   1st Qu.:1.0000  
+ Median :  9.292   Median : 1.000   Median :19.054   Median :  1.622   Median :1.0000  
+ Mean   : 20.597   Mean   : 1.904   Mean   :22.312   Mean   :  4.298   Mean   :0.8812  
+ 3rd Qu.: 23.857   3rd Qu.: 2.000   3rd Qu.:28.252   3rd Qu.:  2.612   3rd Qu.:1.0000  
+ Max.   :190.110   Max.   :16.000   Max.   :67.411   Max.   :128.085   Max.   :1.0000  
+
+> # extra summary table from class, skipped if the YRmisc package is not installed
+> if (requireNamespace("YRmisc", quietly = TRUE)) print(YRmisc::ds.summ(gcdf[, c("myVar", "offers", "lengthMonths", "origM", "smallBiz")], 2))
+
+> # single bid v competed
+> tapply(gcdf$myVar, gcdf$singleBid, mean)
+       0        1 
+22.26187 19.90829 
+
+> tapply(gcdf$myVar, gcdf$singleBid, median)
+        0         1 
+14.255765  8.385307 
+
+> table(gcdf$setAside, gcdf$singleBid)   # most single bids are 8(a) sole source awards
+         
+            0   1
+  8A        2   0
+  8AN       0 215
+  HZC       1   1
+  HZS       0   1
+  NONE     24  17
+  SBA      63   3
+  SDVOSBC   7   0
+  WOSB      4   2
+  WOSBSS    0   5
+
+> # 2. Correlation
+> round(cor(gcdf[, c("myVar", "offers", "lengthMonths", "origM", "smallBiz")]), 3)
+              myVar offers lengthMonths  origM smallBiz
+myVar         1.000  0.000        0.280 -0.013    0.071
+offers        0.000  1.000        0.247  0.202   -0.140
+lengthMonths  0.280  0.247        1.000  0.435   -0.210
+origM        -0.013  0.202        0.435  1.000   -0.403
+smallBiz      0.071 -0.140       -0.210 -0.403    1.000
+
+> # 3. Regression
+> # OLS
+> fit <- lm(myVar ~ offers + lengthMonths + origM + smallBiz,
++           data = gcdf, na.action = na.omit)
+
+> summary(fit)
+
+Call:
+lm(formula = myVar ~ offers + lengthMonths + origM + smallBiz, 
+    data = gcdf, na.action = na.omit)
+
+Residuals:
+    Min      1Q  Median      3Q     Max 
+-49.722 -15.165  -7.870   5.024 157.048 
+
+Coefficients:
+             Estimate Std. Error t value Pr(>|t|)    
+(Intercept)   -4.1356     6.1931  -0.668   0.5047    
+offers        -0.8741     0.8842  -0.989   0.3236    
+lengthMonths   0.9088     0.1430   6.356 6.67e-10 ***
+origM         -0.3197     0.1538  -2.078   0.0384 *  
+smallBiz       8.5045     5.3331   1.595   0.1117    
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Residual standard error: 29.26 on 340 degrees of freedom
+Multiple R-squared:  0.111,	Adjusted R-squared:  0.1005 
+F-statistic: 10.61 on 4 and 340 DF,  p-value: 4.108e-08
+
+
+> library(lmtest)
+
+> dwtest(fit)    # Durbin-Watson
+
+	Durbin-Watson test
+
+data:  fit
+DW = 1.9619, p-value = 0.3624
+alternative hypothesis: true autocorrelation is greater than 0
+
+
+> pv <- predict(fit)
+
+> rv <- resid(fit)
+
+> par(mfcol = c(2, 2))
+
+> hist(rv, main = "Fig. 11 Residuals")
+
+> plot(pv, gcdf$myVar, main = "Fig. 12 Act v Pred")
+
+> scatter.smooth(pv, gcdf$myVar, main = "Fig. 13 Act v Pred")
+
+> qqnorm(rv); qqline(rv)
+
+> # Regression - Advanced - GAM
+> library(gam)
+
+> fitG <- gam(myVar ~ s(offers) + s(lengthMonths) + s(origM) + smallBiz,
++             data = gcdf, na.action = na.omit)
+
+> summary(fitG)
+
+Call: gam(formula = myVar ~ s(offers) + s(lengthMonths) + s(origM) + 
+    smallBiz, data = gcdf, na.action = na.omit)
+Deviance Residuals:
+    Min      1Q  Median      3Q     Max 
+-49.262 -14.739  -7.197   4.082 150.269 
+
+(Dispersion Parameter for gaussian family taken to be 830.1584)
+
+    Null Deviance: 327342.6 on 344 degrees of freedom
+Residual Deviance: 274782.1 on 330.9997 degrees of freedom
+AIC: 3313.734 
+
+Number of Local Scoring Iterations: NA 
+
+Anova for Parametric Effects
+                 Df Sum Sq Mean Sq F value    Pr(>F)    
+s(offers)         1     87      87  0.1043   0.74693    
+s(lengthMonths)   1  33045   33045 39.8060 8.991e-10 ***
+s(origM)          1   2785    2785  3.3543   0.06793 .  
+smallBiz          1   1837    1837  2.2126   0.13784    
+Residuals       331 274782     830                      
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Anova for Nonparametric Effects
+                Npar Df Npar F    Pr(F)   
+(Intercept)                               
+s(offers)             3 0.4686 0.704375   
+s(lengthMonths)       3 3.0276 0.029637 * 
+s(origM)              3 4.5706 0.003748 **
+smallBiz                                  
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+> pvG <- predict(fitG)
+
+> cor(gcdf$myVar, pvG)^2     # GAM R2, compare to OLS
+[1] 0.1619925
+
+> par(mfrow = c(2, 2))
+
+> plot(fitG)
+
+> ########################################################################
+> # 4. Checks: how much should I trust the regression?
+> 
+> # A. take contract length out. endDate is the final end date, so a contract
+> #    that grows also gets longer. length is partly a result of cost growth.
+> fitNoLen <- lm(myVar ~ offers + origM + smallBiz, data = gcdf)
+
+> summary(fitNoLen)
+
+Call:
+lm(formula = myVar ~ offers + origM + smallBiz, data = gcdf)
+
+Residuals:
+    Min      1Q  Median      3Q     Max 
+-27.874 -17.770 -10.627   2.883 168.871 
+
+Coefficients:
+            Estimate Std. Error t value Pr(>|t|)  
+(Intercept) 13.57559    5.84150   2.324   0.0207 *
+offers       0.12882    0.91885   0.140   0.8886  
+origM        0.04221    0.15094   0.280   0.7799  
+smallBiz     7.48443    5.63018   1.329   0.1846  
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+Residual standard error: 30.9 on 341 degrees of freedom
+Multiple R-squared:  0.005343,	Adjusted R-squared:  -0.003407 
+F-statistic: 0.6106 on 3 and 341 DF,  p-value: 0.6085
+
+
+> # B. does the answer depend on the 200% cutoff?
+> gAll <- as.data.frame(gsaK)
+
+> gAll$myVar        <- (gAll$finalM / gAll$origM - 1) * 100
+
+> gAll$smallBiz     <- ifelse(gAll$setAside == "NONE", 0, 1)
+
+> gAll$lengthMonths <- as.numeric(as.Date(gAll$endDate) - as.Date(gAll$startDate)) / 30.44
+
+> cutTable <- data.frame(cutoff = c(50, 100, 200, 300), n = NA, offersSlope = NA, pValue = NA)
+
+> for (i in 1:nrow(cutTable)) {
++   d <- gAll[gAll$myVar <= cutTable$cutoff[i], ]
++   s <- summary(lm(myVar ~ offers + lengthMonths + origM + smallBiz, data = d))
++   cutTable$n[i]           <- nrow(d)
++   cutTable$offersSlope[i] <- round(s$coefficients["offers", 1], 2)
++   cutTable$pValue[i]      <- round(s$coefficients["offers", 4], 3)
++ }
+
+> cutTable
+  cutoff   n offersSlope pValue
+1     50 306        0.69  0.045
+2    100 332       -0.42  0.461
+3    200 345       -0.87  0.324
+4    300 348       -0.87  0.404
